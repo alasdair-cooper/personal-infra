@@ -45,11 +45,9 @@ jobs:
             podman network exists personal-infra-apps ||
               podman network create --subnet 10.89.81.0/24 --gateway 10.89.81.1 personal-infra-apps
             cd ~/$VPS_DEPLOY_DIR
-            podman network inspect personal-infra-apps
-            podman inspect metronome_metronome_1 --format '{{json .NetworkSettings.Networks}}'
-            if [ -f /run/containers/networks/aardvark-dns/personal-infra-apps ]; then
-              cat /run/containers/networks/aardvark-dns/personal-infra-apps
-            fi
-            podman run --rm --network personal-infra-apps docker.io/library/busybox:1.37 \
-              nslookup metronome_metronome_1 10.89.81.1 || true
+            podman run --rm --network personal-infra-apps docker.io/library/busybox:1.37 sh -ec '
+              wget -T 8 -O /dev/null http://10.89.81.101/
+              wget -T 8 -O /dev/null http://10.89.81.102/
+              wget -T 8 -O /dev/null http://10.89.81.103:8080/feed
+            '
             podman compose up --force-recreate --build -d"
