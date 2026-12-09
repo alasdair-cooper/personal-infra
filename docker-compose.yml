@@ -13,6 +13,7 @@ services:
     - "host.docker.internal:host-gateway"
 
 networks:
+  default: {}
   deployment-webhook:
     external: true
     name: personal-infra-webhook
