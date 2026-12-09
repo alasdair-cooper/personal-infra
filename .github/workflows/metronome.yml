@@ -24,22 +24,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Validate image digest
+      - name: Resolve image digest
         env:
           DIGEST: ${{ inputs.digest }}
         run: |
-          if [[ "$DIGEST" == latest ]]; then
-            token=$(curl -fsS 'https://ghcr.io/token?service=ghcr.io&scope=repository:alasdair-cooper/metronome:pull' | jq -er .token)
-            DIGEST=$(curl -fsSI -H "Authorization: Bearer $token" \
-              -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json' \
-              https://ghcr.io/v2/alasdair-cooper/metronome/manifests/latest |
-              awk 'tolower($1) == "docker-content-digest:" {gsub(/\r/, "", $2); print $2}')
-          fi
-          if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "::error::Expected a sha256 image digest"
-            exit 1
-          fi
-          echo "METRONOME_IMAGE=ghcr.io/alasdair-cooper/metronome@$DIGEST" >> "$GITHUB_ENV"
+          digest=$(sh apps/resolve-digest.sh alasdair-cooper/metronome "$DIGEST")
+          echo "METRONOME_IMAGE=ghcr.io/alasdair-cooper/metronome@$digest" >> "$GITHUB_ENV"
 
       - uses: webfactory/ssh-agent@v0.9.0
         with:

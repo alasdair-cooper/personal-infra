@@ -14,8 +14,11 @@ from urllib.request import Request, urlopen
 
 
 REPOSITORY = "/repos/alasdair-cooper/personal-infra"
-DISPATCH_PATH = REPOSITORY + "/actions/workflows/metronome.yml/dispatches"
-SECRET = os.environ["GITHUB_WEBHOOK_SECRET"].encode()
+SIGNING_SECRETS = {
+    "metronome": os.environ["GITHUB_WEBHOOK_SECRET"].encode(),
+    "portfolio-blog": os.environ["PORTFOLIO_PUBLICATION_WEBHOOK_SECRET"].encode(),
+    "csharplang-ldm-feed": os.environ["FEED_PUBLICATION_WEBHOOK_SECRET"].encode(),
+}
 MAX_BODY = 256 * 1024
 
 
@@ -82,14 +85,15 @@ class GitHubApp:
             return self.token
 
 
-def published_metronome(event):
+def published_image(event, app):
+    repository = f"alasdair-cooper/{app}"
     run = event.get("workflow_run", {})
     return (
         event.get("action") == "completed"
-        and event.get("repository", {}).get("full_name") == "alasdair-cooper/metronome"
+        and event.get("repository", {}).get("full_name") == repository
         and run.get("path") == ".github/workflows/image.yml"
         and run.get("head_branch") == "main"
-        and (run.get("head_repository") or {}).get("full_name") == "alasdair-cooper/metronome"
+        and (run.get("head_repository") or {}).get("full_name") == repository
         and run.get("event") in ("push", "workflow_dispatch")
         and run.get("conclusion") == "success"
     )
@@ -121,9 +125,14 @@ class WebhookHandler(BaseHTTPRequestHandler):
         except TimeoutError:
             self.reply(408)
             return
-        expected = "sha256=" + hmac.new(SECRET, body, hashlib.sha256).hexdigest()
         provided = self.headers.get("X-Hub-Signature-256", "").encode("latin-1")
-        if not hmac.compare_digest(expected.encode(), provided):
+        signed_app = None
+        for app, secret in SIGNING_SECRETS.items():
+            expected = b"sha256=" + hmac.new(secret, body, hashlib.sha256).hexdigest().encode()
+            if hmac.compare_digest(expected, provided):
+                signed_app = app
+                break
+        if signed_app is None:
             self.reply(403)
             return
         if self.headers.get("X-GitHub-Event") != "workflow_run":
@@ -134,13 +143,18 @@ class WebhookHandler(BaseHTTPRequestHandler):
         except ValueError:
             self.reply(400)
             return
-        if not isinstance(event, dict) or not published_metronome(event):
+        if not isinstance(event, dict) or not published_image(event, signed_app):
             self.reply(204)
             return
+        inputs = {"digest": "latest"}
+        workflow = "metronome.yml"
+        if signed_app != "metronome":
+            workflow = "migrate-app.yml"
+            inputs["app"] = signed_app
         try:
             github_request(
-                DISPATCH_PATH, self.app.installation_token(),
-                {"ref": "main", "inputs": {"digest": "latest"}},
+                f"{REPOSITORY}/actions/workflows/{workflow}/dispatches",
+                self.app.installation_token(), {"ref": "main", "inputs": inputs},
             )
         except (URLError, TimeoutError, subprocess.SubprocessError, ValueError, KeyError) as error:
             self.log_error("GitHub dispatch failed: %s", error)

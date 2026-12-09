@@ -9,7 +9,7 @@ on:
         type: choice
         options: [portfolio-blog, csharplang-ldm-feed]
       digest:
-        description: "Published image digest (sha256:...)"
+        description: "Published image digest, or latest"
         required: true
         type: string
 
@@ -31,13 +31,15 @@ jobs:
       VPS_SSH_KNOWN_HOSTS: ${{ vars.VPS_SSH_KNOWN_HOSTS }}
     steps:
       - uses: actions/checkout@v4
-      - name: Validate release
+      - name: Resolve image digest
         run: |
           case "$APP" in
-            portfolio-blog | csharplang-ldm-feed) ;;
+            portfolio-blog) repository=alasdair-cooper/portfolio-blog ;;
+            csharplang-ldm-feed) repository=alasdair-cooper/csharplang-ldm-feed-api ;;
             *) exit 1 ;;
           esac
-          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          digest=$(sh apps/resolve-digest.sh "$repository" "$DIGEST")
+          echo "DEPLOY_DIGEST=$digest" >> "$GITHUB_ENV"
 
       - uses: webfactory/ssh-agent@v0.9.0
         with:
@@ -57,4 +59,4 @@ jobs:
             "$VPS_SSH_DESTINATION:$deploy_dir/deploy.personal-infra.sh"
           printf '%s\n' "$GHCR_TOKEN" |
             ssh -o StrictHostKeyChecking=yes "$VPS_SSH_DESTINATION" \
-              "cd ~/$deploy_dir && sh deploy.personal-infra.sh '$APP' '$DIGEST' '$GHCR_USER'"
+              "cd ~/$deploy_dir && sh deploy.personal-infra.sh '$APP' '$DEPLOY_DIGEST' '$GHCR_USER'"
