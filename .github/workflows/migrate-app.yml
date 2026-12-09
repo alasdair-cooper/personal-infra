@@ -1,0 +1,60 @@
+name: Deploy portfolio or feed
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Application to deploy
+        required: true
+        type: choice
+        options: [portfolio-blog, csharplang-ldm-feed]
+      digest:
+        description: "Published image digest (sha256:...)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: production-${{ inputs.app }}
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      APP: ${{ inputs.app }}
+      DIGEST: ${{ inputs.digest }}
+      VPS_SSH_DESTINATION: ${{ vars.VPS_SSH_DESTINATION }}
+      VPS_SSH_KNOWN_HOSTS: ${{ vars.VPS_SSH_KNOWN_HOSTS }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate release
+        run: |
+          case "$APP" in
+            portfolio-blog | csharplang-ldm-feed) ;;
+            *) exit 1 ;;
+          esac
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+
+      - uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.VPS_SSH_KEY }}
+
+      - name: Deploy pinned image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" >> ~/.ssh/known_hosts
+          deploy_dir="alasdair-cooper/$APP"
+          rsync -e 'ssh -o StrictHostKeyChecking=yes' "apps/$APP.yml" \
+            "$VPS_SSH_DESTINATION:$deploy_dir/compose.personal-infra.yml"
+          rsync -e 'ssh -o StrictHostKeyChecking=yes' apps/deploy.sh \
+            "$VPS_SSH_DESTINATION:$deploy_dir/deploy.personal-infra.sh"
+          printf '%s\n' "$GHCR_TOKEN" |
+            ssh -o StrictHostKeyChecking=yes "$VPS_SSH_DESTINATION" \
+              "cd ~/$deploy_dir && sh deploy.personal-infra.sh '$APP' '$DIGEST' '$GHCR_USER'"
