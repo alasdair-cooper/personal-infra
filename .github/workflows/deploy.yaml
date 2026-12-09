@@ -45,4 +45,10 @@ jobs:
             podman network exists personal-infra-apps ||
               podman network create --subnet 10.89.81.0/24 --gateway 10.89.81.1 personal-infra-apps
             cd ~/$VPS_DEPLOY_DIR
+            podman logs --tail 60 vps-reverse-proxy_nginx-proxy_1 2>&1 |
+              grep -oE 'metronome-app could not be resolved \([^)]*\)|connect\(\) failed \([^)]*\)' | sort -u
+            podman info --format '{{.Host.NetworkBackend}}'
+            podman network inspect personal-infra-apps --format '{{.DNSEnabled}}'
+            podman exec vps-reverse-proxy_nginx-proxy_1 cat /etc/resolv.conf || true
+            podman exec vps-reverse-proxy_nginx-proxy_1 getent hosts metronome-app || true
             podman compose up --force-recreate --build -d"
