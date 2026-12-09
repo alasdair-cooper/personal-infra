@@ -22,9 +22,8 @@ services:
     ports:
       - "10001:8080"
     networks:
-      aspire: {}
-      applications:
-        aliases: [feed-api]
+      - aspire
+      - applications
     restart: always
 networks:
   aspire:
