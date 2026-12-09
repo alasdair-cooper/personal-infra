@@ -1,6 +1,6 @@
 services:
   receiver:
-    image: docker.io/library/python:3.13-alpine
+    build: .
     command: ["python", "-B", "/app/receiver.py"]
     user: "65534:65534"
     env_file: runtime.env

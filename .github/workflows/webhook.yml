@@ -24,17 +24,23 @@ jobs:
       - name: Deploy receiver
         env:
           GITHUB_WEBHOOK_SECRET: ${{ secrets.PUBLICATION_WEBHOOK_SECRET }}
-          GH_DISPATCH_TOKEN: ${{ secrets.PUBLICATION_DISPATCH_TOKEN }}
+          PUBLICATION_APP_ID: ${{ vars.PUBLICATION_APP_ID }}
+          PUBLICATION_APP_INSTALLATION_ID: ${{ vars.PUBLICATION_APP_INSTALLATION_ID }}
+          PUBLICATION_APP_PRIVATE_KEY: ${{ secrets.PUBLICATION_APP_PRIVATE_KEY }}
         run: |
           test -n "$GITHUB_WEBHOOK_SECRET"
-          test -n "$GH_DISPATCH_TOKEN"
+          test -n "$PUBLICATION_APP_ID"
+          test -n "$PUBLICATION_APP_PRIVATE_KEY"
           install -m 700 -d ~/.ssh
           printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" >> ~/.ssh/known_hosts
           dir=alasdair-cooper/personal-infra/webhook
           ssh -o StrictHostKeyChecking=yes "$VPS_SSH_DESTINATION" "mkdir -p ~/$dir"
-          rsync -e 'ssh -o StrictHostKeyChecking=yes' webhook/docker-compose.yml webhook/receiver.py \
+          rsync -e 'ssh -o StrictHostKeyChecking=yes' webhook/.containerignore webhook/Dockerfile webhook/docker-compose.yml webhook/receiver.py \
             "$VPS_SSH_DESTINATION:$dir/"
-          printf 'GITHUB_WEBHOOK_SECRET=%s\nGH_DISPATCH_TOKEN=%s\n' "$GITHUB_WEBHOOK_SECRET" "$GH_DISPATCH_TOKEN" |
+          key=$(printf '%s' "$PUBLICATION_APP_PRIVATE_KEY" | base64 -w0)
+          echo "::add-mask::$key"
+          printf 'GITHUB_WEBHOOK_SECRET=%s\nPUBLICATION_APP_ID=%s\nPUBLICATION_APP_INSTALLATION_ID=%s\nPUBLICATION_APP_PRIVATE_KEY_B64=%s\n' \
+            "$GITHUB_WEBHOOK_SECRET" "$PUBLICATION_APP_ID" "$PUBLICATION_APP_INSTALLATION_ID" "$key" |
             ssh -o StrictHostKeyChecking=yes "$VPS_SSH_DESTINATION" "
               set -eu
               cd ~/$dir
@@ -43,5 +49,8 @@ jobs:
               mv runtime.env.next runtime.env
               podman network exists personal-infra-webhook ||
                 podman network create --subnet 10.89.80.0/24 personal-infra-webhook
-              podman compose up --force-recreate -d
+              podman compose up --force-recreate --build -d
+              status=\$(curl --silent --show-error --retry 5 --retry-connrefused \
+                --max-time 5 -o /dev/null -w '%{http_code}' -d '{}' http://10.89.80.2:8080/_deploy/github)
+              test \"\$status\" = 403
             "

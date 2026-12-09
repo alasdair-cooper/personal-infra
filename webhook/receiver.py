@@ -1,19 +1,85 @@
+import base64
 import hashlib
 import hmac
 import json
 import os
+import subprocess
+import tempfile
+import threading
+import time
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 
-DISPATCH_URL = (
-    "https://api.github.com/repos/alasdair-cooper/personal-infra/"
-    "actions/workflows/metronome.yml/dispatches"
-)
+REPOSITORY = "/repos/alasdair-cooper/personal-infra"
+DISPATCH_PATH = REPOSITORY + "/actions/workflows/metronome.yml/dispatches"
 SECRET = os.environ["GITHUB_WEBHOOK_SECRET"].encode()
-TOKEN = os.environ["GH_DISPATCH_TOKEN"]
 MAX_BODY = 256 * 1024
+
+
+def github_request(path, token, data=None):
+    request = Request(
+        "https://api.github.com" + path,
+        data=None if data is None else json.dumps(data).encode(),
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "Content-Type": "application/json",
+        },
+    )
+    with urlopen(request, timeout=3) as response:
+        return response.read()
+
+
+def jwt_segment(data):
+    return base64.urlsafe_b64encode(data).rstrip(b"=")
+
+
+class GitHubApp:
+    def __init__(self):
+        self.app_id = os.environ["PUBLICATION_APP_ID"]
+        self.installation_id = os.environ.get("PUBLICATION_APP_INSTALLATION_ID")
+        self.private_key = base64.b64decode(os.environ["PUBLICATION_APP_PRIVATE_KEY_B64"], validate=True)
+        self.lock = threading.Lock()
+        self.token = ""
+        self.expires_at = 0
+
+    def jwt(self):
+        now = int(time.time())
+        claims = {"iss": self.app_id, "iat": now - 60, "exp": now + 480}
+        payload = b".".join((
+            jwt_segment(b'{"alg":"RS256","typ":"JWT"}'),
+            jwt_segment(json.dumps(claims).encode()),
+        ))
+        with tempfile.NamedTemporaryFile() as key_file:
+            key_file.write(self.private_key)
+            key_file.flush()
+            signature = subprocess.run(
+                ["openssl", "dgst", "-sha256", "-sign", key_file.name],
+                input=payload, capture_output=True, check=True, timeout=2,
+            ).stdout
+        return (payload + b"." + jwt_segment(signature)).decode()
+
+    def installation_token(self):
+        with self.lock:
+            if time.time() < self.expires_at - 60:
+                return self.token
+            jwt = self.jwt()
+            if not self.installation_id:
+                installation = json.loads(github_request(REPOSITORY + "/installation", jwt))
+                self.installation_id = installation["id"]
+            installation_id = int(self.installation_id)
+            credentials = json.loads(github_request(
+                f"/app/installations/{installation_id}/access_tokens",
+                jwt,
+                {"repositories": ["personal-infra"], "permissions": {"actions": "write"}},
+            ))
+            self.token = credentials["token"]
+            expires_at = credentials["expires_at"].replace("Z", "+00:00")
+            self.expires_at = datetime.fromisoformat(expires_at).timestamp()
+            return self.token
 
 
 def published_metronome(event):
@@ -30,6 +96,8 @@ def published_metronome(event):
 
 
 class WebhookHandler(BaseHTTPRequestHandler):
+    app = GitHubApp()
+
     def reply(self, code):
         self.send_response(code)
         self.send_header("Content-Length", "0")
@@ -69,19 +137,12 @@ class WebhookHandler(BaseHTTPRequestHandler):
         if not isinstance(event, dict) or not published_metronome(event):
             self.reply(204)
             return
-        request = Request(
-            DISPATCH_URL,
-            data=json.dumps({"ref": "main", "inputs": {"digest": "latest"}}).encode(),
-            headers={
-                "Authorization": f"Bearer {TOKEN}",
-                "Accept": "application/vnd.github+json",
-                "Content-Type": "application/json",
-            },
-        )
         try:
-            with urlopen(request, timeout=5):
-                pass
-        except (URLError, TimeoutError) as error:
+            github_request(
+                DISPATCH_PATH, self.app.installation_token(),
+                {"ref": "main", "inputs": {"digest": "latest"}},
+            )
+        except (URLError, TimeoutError, subprocess.SubprocessError, ValueError, KeyError) as error:
             self.log_error("GitHub dispatch failed: %s", error)
             self.reply(502)
             return

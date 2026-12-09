@@ -29,8 +29,12 @@ The receiver checks the signature and only dispatches after the metronome's
 image workflow succeeds on `main`. The deploy workflow resolves `latest` to a
 digest, then skips the update if that image is already serving.
 
-To activate the hook, set `PUBLICATION_DISPATCH_TOKEN` to a fine-grained GitHub
-token scoped to this repository with **Actions: Read and write**. Set
-`PUBLICATION_WEBHOOK_SECRET` to the repository webhook's signing secret. Run
+The receiver uses a private GitHub App installed only on `personal-infra` with
+**Actions: Read and write**. Set `PUBLICATION_APP_ID` and, optionally,
+`PUBLICATION_APP_INSTALLATION_ID` as Actions variables. Set
+`PUBLICATION_APP_PRIVATE_KEY` as an Actions secret. The receiver uses that key
+to mint short-lived installation tokens automatically.
+
+`PUBLICATION_WEBHOOK_SECRET` is the repository webhook's signing secret. Run
 **Deploy publication webhook** before enabling the Nginx route and activating
 deliveries in the metronome repository.
