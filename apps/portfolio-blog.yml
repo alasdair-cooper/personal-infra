@@ -1,0 +1,6 @@
+services:
+  portfolio-blog:
+    image: "${DEPLOY_IMAGE}"
+    ports:
+      - "10002:80"
+    restart: always
