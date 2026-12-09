@@ -14,3 +14,23 @@ build and publish images; this repository defines how those images run on the VP
 The workflows use `VPS_SSH_DESTINATION` and `VPS_SSH_KNOWN_HOSTS` repository
 variables and the `VPS_SSH_KEY` secret. The metronome uses `restart: always`
 so the VPS's enabled Podman 4.9 restart service starts it at boot.
+
+## Portfolio and feed
+
+Use **Deploy portfolio or feed** with a published GHCR digest. The workflow
+keeps the original project names and ports. The feed reads `GITHUB_API_TOKEN`
+from `runtime.personal-infra.env` in its VPS directory. The first deployment
+copies the token from the existing API container without printing it.
+
+## Metronome publication hook
+
+The publisher sends GitHub `workflow_run` deliveries to `/_deploy/github`.
+The receiver checks the signature and only dispatches after the metronome's
+image workflow succeeds on `main`. The deploy workflow resolves `latest` to a
+digest, then skips the update if that image is already serving.
+
+To activate the hook, set `PUBLICATION_DISPATCH_TOKEN` to a fine-grained GitHub
+token scoped to this repository with **Actions: Read and write**. Set
+`PUBLICATION_WEBHOOK_SECRET` to the repository webhook's signing secret. Run
+**Deploy publication webhook** before enabling the Nginx route and activating
+deliveries in the metronome repository.

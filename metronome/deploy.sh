@@ -2,6 +2,11 @@
 set -eu
 
 export METRONOME_IMAGE="$1"
+if [ -f .env ] && grep -Fqx "METRONOME_IMAGE=$METRONOME_IMAGE" .env &&
+    curl -fsS http://127.0.0.1:10003/ -o /dev/null; then
+    echo "Requested image is already deployed"
+    exit 0
+fi
 podman pull "$METRONOME_IMAGE"
 if podman compose up --force-recreate -d &&
     curl --fail --silent --show-error --retry 5 --retry-connrefused http://127.0.0.1:10003/ -o /dev/null; then
