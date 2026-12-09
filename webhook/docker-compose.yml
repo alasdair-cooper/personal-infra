@@ -6,6 +6,7 @@ services:
     env_file: runtime.env
     volumes:
       - ./receiver.py:/app/receiver.py:ro
+      - ./catalog.json:/app/catalog.json:ro
     restart: always
     networks:
       deployment-webhook:

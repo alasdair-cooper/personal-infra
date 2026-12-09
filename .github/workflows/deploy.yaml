@@ -7,7 +7,9 @@ on:
     paths:
       - Dockerfile
       - docker-compose.yml
-      - nginx.conf
+      - nginx.conf.template
+      - apps/catalog.json
+      - apps/render.py
 
 jobs:
   deploy:
@@ -34,8 +36,9 @@ jobs:
 
       - name: Copy proxy configuration
         run: |
+          python3 apps/render.py nginx nginx.conf.template > "$RUNNER_TEMP/nginx.conf"
           ssh -o StrictHostKeyChecking=yes "$VPS_SSH_DESTINATION" "mkdir -p ~/$VPS_DEPLOY_DIR"
-          rsync -e 'ssh -o StrictHostKeyChecking=yes' Dockerfile docker-compose.yml nginx.conf \
+          rsync -e 'ssh -o StrictHostKeyChecking=yes' Dockerfile docker-compose.yml "$RUNNER_TEMP/nginx.conf" \
             "$VPS_SSH_DESTINATION:$VPS_DEPLOY_DIR/"
 
       - name: Update proxy

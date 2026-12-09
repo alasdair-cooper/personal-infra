@@ -6,8 +6,7 @@ on:
       app:
         description: Application to deploy
         required: true
-        type: choice
-        options: [metronome, portfolio-blog, csharplang-ldm-feed]
+        type: string
       digest:
         description: "Published image digest, or latest"
         required: true
@@ -31,15 +30,13 @@ jobs:
       VPS_SSH_KNOWN_HOSTS: ${{ vars.VPS_SSH_KNOWN_HOSTS }}
     steps:
       - uses: actions/checkout@v4
+      - name: Render deployment settings
+        run: |
+          python3 apps/render.py deploy "$APP" "$RUNNER_TEMP/app" >> "$GITHUB_ENV"
+
       - name: Resolve image digest
         run: |
-          case "$APP" in
-            metronome) repository=alasdair-cooper/metronome ;;
-            portfolio-blog) repository=alasdair-cooper/portfolio-blog ;;
-            csharplang-ldm-feed) repository=alasdair-cooper/csharplang-ldm-feed-api ;;
-            *) exit 1 ;;
-          esac
-          digest=$(sh apps/resolve-digest.sh "$repository" "$DIGEST")
+          digest=$(sh apps/resolve-digest.sh "$IMAGE_REPOSITORY" "$DIGEST")
           echo "DEPLOY_DIGEST=$digest" >> "$GITHUB_ENV"
 
       - uses: webfactory/ssh-agent@v0.9.0
@@ -53,17 +50,13 @@ jobs:
         run: |
           install -m 700 -d ~/.ssh
           printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" >> ~/.ssh/known_hosts
-          deploy_dir="alasdair-cooper/$APP"
-          compose_file=compose.personal-infra.yml
-          if [[ "$APP" == metronome ]]; then
-            deploy_dir=alasdair-cooper/personal-infra/metronome
-            compose_file=docker-compose.yml
-          fi
-          ssh -o StrictHostKeyChecking=yes "$VPS_SSH_DESTINATION" "mkdir -p ~/$deploy_dir"
-          rsync -e 'ssh -o StrictHostKeyChecking=yes' "apps/$APP.yml" \
-            "$VPS_SSH_DESTINATION:$deploy_dir/$compose_file"
+          ssh -o StrictHostKeyChecking=yes "$VPS_SSH_DESTINATION" "mkdir -p ~/$VPS_APP_DIR"
+          rsync -e 'ssh -o StrictHostKeyChecking=yes' "$RUNNER_TEMP/app/compose.yml" \
+            "$VPS_SSH_DESTINATION:$VPS_APP_DIR/$VPS_COMPOSE_FILE"
+          rsync -e 'ssh -o StrictHostKeyChecking=yes' "$RUNNER_TEMP/app/settings.sh" \
+            "$VPS_SSH_DESTINATION:$VPS_APP_DIR/settings.personal-infra.sh"
           rsync -e 'ssh -o StrictHostKeyChecking=yes' apps/deploy.sh \
-            "$VPS_SSH_DESTINATION:$deploy_dir/deploy.personal-infra.sh"
+            "$VPS_SSH_DESTINATION:$VPS_APP_DIR/deploy.personal-infra.sh"
           printf '%s\n' "$GHCR_TOKEN" |
             ssh -o StrictHostKeyChecking=yes "$VPS_SSH_DESTINATION" \
-              "cd ~/$deploy_dir && sh deploy.personal-infra.sh '$APP' '$DEPLOY_DIGEST' '$GHCR_USER'"
+              "cd ~/$VPS_APP_DIR && sh deploy.personal-infra.sh '$APP' '$DEPLOY_DIGEST' '$GHCR_USER'"

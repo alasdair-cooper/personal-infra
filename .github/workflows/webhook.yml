@@ -2,6 +2,13 @@ name: Deploy publication webhook
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - apps/catalog.json
+      - webhook/**
+      - .github/workflows/webhook.yml
 
 permissions:
   contents: read
@@ -26,6 +33,7 @@ jobs:
           GITHUB_WEBHOOK_SECRET: ${{ secrets.PUBLICATION_WEBHOOK_SECRET }}
           PORTFOLIO_PUBLICATION_WEBHOOK_SECRET: ${{ secrets.PORTFOLIO_PUBLICATION_WEBHOOK_SECRET }}
           FEED_PUBLICATION_WEBHOOK_SECRET: ${{ secrets.FEED_PUBLICATION_WEBHOOK_SECRET }}
+          PUBLICATION_WEBHOOK_SECRETS: ${{ secrets.PUBLICATION_WEBHOOK_SECRETS }}
           PUBLICATION_APP_ID: ${{ vars.PUBLICATION_APP_ID }}
           PUBLICATION_APP_INSTALLATION_ID: ${{ vars.PUBLICATION_APP_INSTALLATION_ID }}
           PUBLICATION_APP_PRIVATE_KEY: ${{ secrets.PUBLICATION_APP_PRIVATE_KEY }}
@@ -35,18 +43,24 @@ jobs:
           test -n "$FEED_PUBLICATION_WEBHOOK_SECRET"
           test -n "$PUBLICATION_APP_ID"
           test -n "$PUBLICATION_APP_PRIVATE_KEY"
+          python3 apps/render.py nginx nginx.conf.template > /dev/null
+          webhook_keys=${PUBLICATION_WEBHOOK_SECRETS:-'{}'}
+          printf '%s' "$webhook_keys" | jq -e 'type == "object" and all(.[]; type == "string" and length > 0)' > /dev/null
           install -m 700 -d ~/.ssh
           printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" >> ~/.ssh/known_hosts
           dir=alasdair-cooper/personal-infra/webhook
           ssh -o StrictHostKeyChecking=yes "$VPS_SSH_DESTINATION" "mkdir -p ~/$dir"
-          rsync -e 'ssh -o StrictHostKeyChecking=yes' webhook/.containerignore webhook/Dockerfile webhook/docker-compose.yml webhook/receiver.py \
+          rsync -e 'ssh -o StrictHostKeyChecking=yes' webhook/.containerignore webhook/Dockerfile webhook/docker-compose.yml webhook/receiver.py apps/catalog.json \
             "$VPS_SSH_DESTINATION:$dir/"
           key=$(printf '%s' "$PUBLICATION_APP_PRIVATE_KEY" | base64 -w0)
+          signing_keys=$(printf '%s' "$webhook_keys" | base64 -w0)
           echo "::add-mask::$key"
+          echo "::add-mask::$signing_keys"
           {
             printf 'GITHUB_WEBHOOK_SECRET=%s\n' "$GITHUB_WEBHOOK_SECRET"
             printf 'PORTFOLIO_PUBLICATION_WEBHOOK_SECRET=%s\n' "$PORTFOLIO_PUBLICATION_WEBHOOK_SECRET"
             printf 'FEED_PUBLICATION_WEBHOOK_SECRET=%s\n' "$FEED_PUBLICATION_WEBHOOK_SECRET"
+            printf 'PUBLICATION_WEBHOOK_SECRETS_B64=%s\n' "$signing_keys"
             printf 'PUBLICATION_APP_ID=%s\n' "$PUBLICATION_APP_ID"
             printf 'PUBLICATION_APP_INSTALLATION_ID=%s\n' "$PUBLICATION_APP_INSTALLATION_ID"
             printf 'PUBLICATION_APP_PRIVATE_KEY_B64=%s\n' "$key"

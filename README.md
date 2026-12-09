@@ -3,16 +3,36 @@
 Production configuration for `alasdaircooper.net`. Application repositories
 build and publish images; this repository defines how those images run on the VPS.
 
-- The reverse proxy uses the root `nginx.conf` and `docker-compose.yml`. Keep its
-  existing VPS directory, `~/alasdair-cooper/vps-reverse-proxy`, so deployments
-  update the same Podman Compose project on port 80.
-- App Compose files live in `apps/`. Run **Deploy app** on `main`, select the
-  app, and supply a published GHCR digest or `latest`. Run the same workflow
-  with a previous digest to roll back.
+The [app catalog](apps/catalog.json) defines the apps, private addresses, and
+public routes. It supplies the webhook allowlist and generates standard app
+Compose files, deployment settings, and the routes in `nginx.conf.template`.
+The workflow writes the rendered `nginx.conf` to the existing
+`~/alasdair-cooper/vps-reverse-proxy` project on the VPS.
 
 The workflows use `VPS_SSH_DESTINATION` and `VPS_SSH_KNOWN_HOSTS` repository
 variables and the `VPS_SSH_KEY` secret. The metronome uses `restart: always`
 so the VPS's enabled Podman 4.9 restart service starts it at boot.
+
+## Add an app
+
+1. Publish the image from `.github/workflows/image.yml` on the app repo's
+   `main` branch.
+2. Add an entry to `apps/catalog.json` with the public `path` (including its
+   trailing slash) and an unused private `address`. By default the app named
+   `timer` uses `alasdair-cooper/timer`, `ghcr.io/alasdair-cooper/timer`, and
+   container port `80`. Set `repository`, `image`, `port`, or `health_path`
+   to override those defaults. Use `compose` for an app with a custom Compose
+   file, as the feed does.
+3. Once the proxy workflow has applied the route, run **Deploy app** on `main`.
+   Enter the catalog key and a published digest or `latest`. Use the same
+   workflow with a previous digest to roll back.
+4. For automatic deploys, register a signed `workflow_run` repository webhook
+   at `https://alasdaircooper.net/_deploy/github`. Store its signing secret
+   under the catalog key in the `PUBLICATION_WEBHOOK_SECRETS` Actions secret,
+   a JSON object. Run **Deploy publication webhook** before activating the hook.
+
+Preview the generated proxy config locally with
+`python3 apps/render.py nginx nginx.conf.template > nginx.conf`.
 
 ## Application network
 
@@ -26,8 +46,8 @@ starts it, keeping the Aspire dashboard on its own network.
 
 ## Feed runtime configuration
 
-The feed reads `GITHUB_API_TOKEN`
-from `runtime.personal-infra.env` in its VPS directory. The first deployment
+The feed reads `GITHUB_API_TOKEN` from `runtime.personal-infra.env` in its VPS
+directory. The first deployment
 copies the token from the existing API container without printing it.
 
 ## Automatic image deployment
@@ -44,7 +64,6 @@ The receiver uses a private GitHub App installed only on `personal-infra` with
 `PUBLICATION_APP_PRIVATE_KEY` as an Actions secret. The receiver uses that key
 to mint short-lived installation tokens automatically.
 
-The repository webhook signing secrets are `PUBLICATION_WEBHOOK_SECRET`
-(metronome), `PORTFOLIO_PUBLICATION_WEBHOOK_SECRET`, and
-`FEED_PUBLICATION_WEBHOOK_SECRET`. Run **Deploy publication webhook** to apply
-changes to the receiver or its credentials.
+The three existing repository hooks keep their existing signing secrets.
+Run **Deploy publication webhook** after changing credentials; catalog
+changes update the receiver automatically.

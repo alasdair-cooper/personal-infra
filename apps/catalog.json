@@ -1,0 +1,30 @@
+{
+  "metronome": {
+    "path": "/metronome/",
+    "address": "10.89.81.101",
+    "redirect_slashless": true,
+    "vps_dir": "alasdair-cooper/personal-infra/metronome",
+    "vps_compose": "docker-compose.yml",
+    "image_variable": "METRONOME_IMAGE",
+    "image_state": ".env",
+    "webhook_secret_env": "GITHUB_WEBHOOK_SECRET"
+  },
+  "portfolio-blog": {
+    "path": "/",
+    "address": "10.89.81.102",
+    "webhook_secret_env": "PORTFOLIO_PUBLICATION_WEBHOOK_SECRET"
+  },
+  "csharplang-ldm-feed": {
+    "image": "ghcr.io/alasdair-cooper/csharplang-ldm-feed-api",
+    "path": "/csharplang-ldm-feed/",
+    "address": "10.89.81.103",
+    "port": 8080,
+    "health_path": "/csharplang-ldm-feed/feed",
+    "service": "api",
+    "compose": "csharplang-ldm-feed.yml",
+    "attach_network": true,
+    "runtime_env": "runtime.personal-infra.env",
+    "runtime_key": "GITHUB_API_TOKEN",
+    "webhook_secret_env": "FEED_PUBLICATION_WEBHOOK_SECRET"
+  }
+}

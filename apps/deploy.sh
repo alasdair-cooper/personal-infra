@@ -2,33 +2,10 @@
 set -eu
 umask 077
 
-project=$1
 digest=$2
 registry_user=$3
-compose_file=compose.personal-infra.yml
-image_state=.personal-infra-image
-image_prefix=
-case "$project" in
-    metronome)
-        image=ghcr.io/alasdair-cooper/metronome
-        container=metronome_metronome_1
-        health_url=http://127.0.0.1/metronome/
-        compose_file=docker-compose.yml
-        image_state=.env
-        image_prefix=METRONOME_IMAGE=
-        ;;
-    portfolio-blog)
-        image=ghcr.io/alasdair-cooper/portfolio-blog
-        container=portfolio-blog_portfolio-blog_1
-        health_url=http://127.0.0.1/
-        ;;
-    csharplang-ldm-feed)
-        image=ghcr.io/alasdair-cooper/csharplang-ldm-feed-api
-        container=csharplang-ldm-feed_api_1
-        health_url=http://127.0.0.1/csharplang-ldm-feed/feed
-        ;;
-    *) exit 1 ;;
-esac
+. ./settings.personal-infra.sh
+test "$project" = "$1"
 
 want="$image@$digest"
 compose_hash=$(sha256sum "$compose_file" | cut -d ' ' -f 1)
@@ -46,13 +23,13 @@ if ! podman pull "$want"; then
     podman pull --authfile "$auth_dir/auth.json" "$want"
 fi
 
-if [ "$project" = csharplang-ldm-feed ] && [ ! -f runtime.personal-infra.env ]; then
-    token=$(podman inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$container" |
-        sed -n 's/^GITHUB_API_TOKEN=//p')
-    test -n "$token"
-    printf 'GITHUB_API_TOKEN=%s\n' "$token" > runtime.personal-infra.env.next
-    mv runtime.personal-infra.env.next runtime.personal-infra.env
-    unset token
+if [ -n "$runtime_key" ] && [ ! -f "$runtime_env" ]; then
+    setting=$(podman inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$container" |
+        awk -v prefix="$runtime_key=" 'index($0, prefix) == 1 && length($0) > length(prefix) { print; exit }')
+    test -n "$setting"
+    printf '%s\n' "$setting" > "$runtime_env.next"
+    mv "$runtime_env.next" "$runtime_env"
+    unset setting
 fi
 
 rollback=
@@ -61,12 +38,17 @@ if previous_image=$(podman container inspect --format '{{.Image}}' "$container" 
     podman tag "$previous_image" "$rollback"
 fi
 
+compose() (
+    export "$image_variable=$1"
+    shift
+    podman compose -p "$project" -f "$compose_file" "$@"
+)
+
 deploy() {
-    DEPLOY_IMAGE="$1" METRONOME_IMAGE="$1" \
-        podman compose -p "$project" -f "$compose_file" up --force-recreate -d || return
-    if [ "$project" = csharplang-ldm-feed ]; then
+    compose "$1" up --force-recreate -d || return
+    if [ -n "$network_address" ]; then
         # Podman Compose 1.0.6 cannot assign an IP to just one of two networks.
-        podman network connect --ip 10.89.81.103 personal-infra-apps "$container" || return
+        podman network connect --ip "$network_address" personal-infra-apps "$container" || return
     fi
     curl -fsS --max-time 8 --retry 5 --retry-connrefused --retry-all-errors "$health_url" -o /dev/null
 }
@@ -82,8 +64,7 @@ else
         deploy "$rollback"
     else
         echo "Initial deployment failed; removing the new containers" >&2
-        DEPLOY_IMAGE="$want" METRONOME_IMAGE="$want" \
-            podman compose -p "$project" -f "$compose_file" down
+        compose "$want" down
     fi
     exit 1
 fi

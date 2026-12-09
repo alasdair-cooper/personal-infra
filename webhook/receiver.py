@@ -9,16 +9,21 @@ import threading
 import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 
 REPOSITORY = "/repos/alasdair-cooper/personal-infra"
-SIGNING_SECRETS = {
-    "metronome": os.environ["GITHUB_WEBHOOK_SECRET"].encode(),
-    "portfolio-blog": os.environ["PORTFOLIO_PUBLICATION_WEBHOOK_SECRET"].encode(),
-    "csharplang-ldm-feed": os.environ["FEED_PUBLICATION_WEBHOOK_SECRET"].encode(),
-}
+APPS = json.loads(Path(__file__).with_name("catalog.json").read_text())
+WEBHOOK_KEYS = json.loads(base64.b64decode(
+    os.environ.get("PUBLICATION_WEBHOOK_SECRETS_B64", "e30="), validate=True,
+))
+SIGNING_SECRETS = {}
+for name, app in APPS.items():
+    secret = WEBHOOK_KEYS.get(name) or os.environ.get(app.get("webhook_secret_env", ""), "")
+    if secret:
+        SIGNING_SECRETS[name] = secret.encode()
 MAX_BODY = 256 * 1024
 
 
@@ -86,7 +91,7 @@ class GitHubApp:
 
 
 def published_image(event, app):
-    repository = f"alasdair-cooper/{app}"
+    repository = APPS[app].get("repository", f"alasdair-cooper/{app}")
     run = event.get("workflow_run", {})
     return (
         event.get("action") == "completed"
