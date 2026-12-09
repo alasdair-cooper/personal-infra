@@ -23,11 +23,7 @@ services:
       - "10001:8080"
     networks:
       - aspire
-      - applications
     restart: always
 networks:
   aspire:
     driver: bridge
-  applications:
-    external: true
-    name: personal-infra-apps

@@ -49,8 +49,12 @@ rollback="localhost/personal-infra/$project:rollback"
 podman tag "$previous_image" "$rollback"
 
 deploy() {
-    DEPLOY_IMAGE="$1" podman compose -p "$project" -f compose.personal-infra.yml up --force-recreate -d &&
-        curl -fsS --retry 5 --retry-connrefused --retry-all-errors "$health_url" -o /dev/null
+    DEPLOY_IMAGE="$1" podman compose -p "$project" -f compose.personal-infra.yml up --force-recreate -d || return
+    if [ "$project" = csharplang-ldm-feed ]; then
+        # Podman Compose 1.0.6 cannot assign an IP to just one of two networks.
+        podman network connect --ip 10.89.81.103 personal-infra-apps "$container" || return
+    fi
+    curl -fsS --retry 5 --retry-connrefused --retry-all-errors "$health_url" -o /dev/null
 }
 
 if deploy "$want"; then

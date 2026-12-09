@@ -5,7 +5,8 @@ services:
       - "10002:80"
     restart: always
     networks:
-      - applications
+      applications:
+        ipv4_address: 10.89.81.102
 networks:
   applications:
     external: true
