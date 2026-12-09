@@ -41,4 +41,8 @@ jobs:
       - name: Update proxy
         run: |
           ssh -o StrictHostKeyChecking=yes "$VPS_SSH_DESTINATION" \
-            "cd ~/$VPS_DEPLOY_DIR && podman compose up --force-recreate --build -d"
+            "set -eu
+            podman network exists personal-infra-apps ||
+              podman network create --subnet 10.89.81.0/24 --gateway 10.89.81.1 personal-infra-apps
+            cd ~/$VPS_DEPLOY_DIR
+            podman compose up --force-recreate --build -d"

@@ -4,3 +4,10 @@ services:
     ports:
       - "10003:80"
     restart: always
+    networks:
+      applications:
+        aliases: [metronome-app]
+networks:
+  applications:
+    external: true
+    name: personal-infra-apps

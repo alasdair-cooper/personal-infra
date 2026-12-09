@@ -20,7 +20,9 @@ case "$project" in
 esac
 
 want="$image@$digest"
+compose_hash=$(sha256sum compose.personal-infra.yml | cut -d ' ' -f 1)
 if [ -f .personal-infra-image ] && [ "$(cat .personal-infra-image)" = "$want" ] &&
+    [ -f .personal-infra-compose ] && [ "$(cat .personal-infra-compose)" = "$compose_hash" ] &&
     curl -fsS "$health_url" -o /dev/null; then
     echo "Requested image is already deployed"
     exit 0
@@ -54,6 +56,8 @@ deploy() {
 if deploy "$want"; then
     printf '%s\n' "$want" > .personal-infra-image.next
     mv .personal-infra-image.next .personal-infra-image
+    printf '%s\n' "$compose_hash" > .personal-infra-compose.next
+    mv .personal-infra-compose.next .personal-infra-compose
 else
     echo "Deployment failed; restoring the previous local image" >&2
     deploy "$rollback"

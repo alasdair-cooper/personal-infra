@@ -22,8 +22,13 @@ services:
     ports:
       - "10001:8080"
     networks:
-      - aspire
+      aspire: {}
+      applications:
+        aliases: [feed-api]
     restart: always
 networks:
   aspire:
     driver: bridge
+  applications:
+    external: true
+    name: personal-infra-apps

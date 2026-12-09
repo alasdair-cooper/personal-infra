@@ -4,3 +4,10 @@ services:
     ports:
       - "10002:80"
     restart: always
+    networks:
+      applications:
+        aliases: [portfolio-web]
+networks:
+  applications:
+    external: true
+    name: personal-infra-apps
