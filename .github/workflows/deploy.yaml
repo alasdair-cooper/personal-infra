@@ -1,18 +1,23 @@
-name: 🚀 deploy
+name: Deploy reverse proxy
 
 on:
   push:
     branches:
       - main
+    paths:
+      - Dockerfile
+      - docker-compose.yml
+      - nginx.conf
 
 jobs:
   deploy:
-    name: 🚀 deploy
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     env:
       VPS_SSH_DESTINATION: ${{ vars.VPS_SSH_DESTINATION }}
-      VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
-      VPS_DEPLOY_DIR: ~/${{ github.repository }}
+      VPS_SSH_KNOWN_HOSTS: ${{ vars.VPS_SSH_KNOWN_HOSTS }}
+      VPS_DEPLOY_DIR: alasdair-cooper/vps-reverse-proxy
     steps:
       - name: checkout
         uses: actions/checkout@v4
@@ -20,19 +25,20 @@ jobs:
       - name: set SSH key
         uses: webfactory/ssh-agent@v0.9.0
         with:
-          ssh-private-key: ${{ env.VPS_SSH_KEY }}
+          ssh-private-key: ${{ secrets.VPS_SSH_KEY }}
 
-      - name: create deploy dir
+      - name: Verify VPS identity
         run: |
-          ssh -o StrictHostKeyChecking=no ${{ env.VPS_SSH_DESTINATION }} "mkdir -p ${{ env.VPS_DEPLOY_DIR }}"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" >> ~/.ssh/known_hosts
 
-      - name: copy files to server
+      - name: Copy proxy configuration
         run: |
-          rsync -avz -e "ssh -o StrictHostKeyChecking=no" --exclude='.git*' ./ ${{ env.VPS_SSH_DESTINATION }}:${{ env.VPS_DEPLOY_DIR }}
+          ssh -o StrictHostKeyChecking=yes "$VPS_SSH_DESTINATION" "mkdir -p ~/$VPS_DEPLOY_DIR"
+          rsync -e 'ssh -o StrictHostKeyChecking=yes' Dockerfile docker-compose.yml nginx.conf \
+            "$VPS_SSH_DESTINATION:$VPS_DEPLOY_DIR/"
 
-      - name: deploy to podman
-        run: >
-          ssh -o StrictHostKeyChecking=no ${{ env.VPS_SSH_DESTINATION }} "
-          cd ${{ env.VPS_DEPLOY_DIR }}
-          && podman compose up --force-recreate --build -d 
-          && podman image prune -f"
+      - name: Update proxy
+        run: |
+          ssh -o StrictHostKeyChecking=yes "$VPS_SSH_DESTINATION" \
+            "cd ~/$VPS_DEPLOY_DIR && podman compose up --force-recreate --build -d"
