@@ -8,9 +8,8 @@ services:
       - ./receiver.py:/app/receiver.py:ro
     restart: always
     networks:
-      default:
       deployment-webhook:
-        aliases: [deployment-webhook]
+        ipv4_address: 10.89.80.2
 
 networks:
   deployment-webhook:

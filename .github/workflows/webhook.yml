@@ -42,6 +42,6 @@ jobs:
               cat > runtime.env.next
               mv runtime.env.next runtime.env
               podman network exists personal-infra-webhook ||
-                podman network create --internal personal-infra-webhook
+                podman network create --subnet 10.89.80.0/24 personal-infra-webhook
               podman compose up --force-recreate -d
             "
