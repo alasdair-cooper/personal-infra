@@ -6,10 +6,9 @@ build and publish images; this repository defines how those images run on the VP
 - The reverse proxy uses the root `nginx.conf` and `docker-compose.yml`. Keep its
   existing VPS directory, `~/alasdair-cooper/vps-reverse-proxy`, so deployments
   update the same Podman Compose project on port 80.
-- App Compose files live in `apps/`. Run **Deploy metronome** on `main`
-  with the published GHCR image digest. A successful deployment records the
-  pinned image in the server's Compose `.env`. Run the same workflow with a
-  previous digest to roll back.
+- App Compose files live in `apps/`. Run **Deploy app** on `main`, select the
+  app, and supply a published GHCR digest or `latest`. Run the same workflow
+  with a previous digest to roll back.
 
 The workflows use `VPS_SSH_DESTINATION` and `VPS_SSH_KNOWN_HOSTS` repository
 variables and the `VPS_SSH_KEY` secret. The metronome uses `restart: always`
@@ -25,10 +24,9 @@ private addresses because the VPS's Podman DNS did not resolve the services
 reliably. The feed deployment attaches its API to the bridge after Compose
 starts it, keeping the Aspire dashboard on its own network.
 
-## Portfolio and feed
+## Feed runtime configuration
 
-Use **Deploy portfolio or feed** with a published GHCR digest. The workflow
-keeps the original project names and public routes. The feed reads `GITHUB_API_TOKEN`
+The feed reads `GITHUB_API_TOKEN`
 from `runtime.personal-infra.env` in its VPS directory. The first deployment
 copies the token from the existing API container without printing it.
 

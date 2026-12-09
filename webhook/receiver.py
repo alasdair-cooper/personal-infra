@@ -146,15 +146,11 @@ class WebhookHandler(BaseHTTPRequestHandler):
         if not isinstance(event, dict) or not published_image(event, signed_app):
             self.reply(204)
             return
-        inputs = {"digest": "latest"}
-        workflow = "metronome.yml"
-        if signed_app != "metronome":
-            workflow = "migrate-app.yml"
-            inputs["app"] = signed_app
         try:
             github_request(
-                f"{REPOSITORY}/actions/workflows/{workflow}/dispatches",
-                self.app.installation_token(), {"ref": "main", "inputs": inputs},
+                f"{REPOSITORY}/actions/workflows/migrate-app.yml/dispatches",
+                self.app.installation_token(),
+                {"ref": "main", "inputs": {"app": signed_app, "digest": "latest"}},
             )
         except (URLError, TimeoutError, subprocess.SubprocessError, ValueError, KeyError) as error:
             self.log_error("GitHub dispatch failed: %s", error)

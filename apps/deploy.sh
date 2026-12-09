@@ -5,7 +5,18 @@ umask 077
 project=$1
 digest=$2
 registry_user=$3
+compose_file=compose.personal-infra.yml
+image_state=.personal-infra-image
+image_prefix=
 case "$project" in
+    metronome)
+        image=ghcr.io/alasdair-cooper/metronome
+        container=metronome_metronome_1
+        health_url=http://127.0.0.1/metronome/
+        compose_file=docker-compose.yml
+        image_state=.env
+        image_prefix=METRONOME_IMAGE=
+        ;;
     portfolio-blog)
         image=ghcr.io/alasdair-cooper/portfolio-blog
         container=portfolio-blog_portfolio-blog_1
@@ -20,8 +31,8 @@ case "$project" in
 esac
 
 want="$image@$digest"
-compose_hash=$(sha256sum compose.personal-infra.yml | cut -d ' ' -f 1)
-if [ -f .personal-infra-image ] && [ "$(cat .personal-infra-image)" = "$want" ] &&
+compose_hash=$(sha256sum "$compose_file" | cut -d ' ' -f 1)
+if [ -f "$image_state" ] && grep -Fqx "$image_prefix$want" "$image_state" &&
     [ -f .personal-infra-compose ] && [ "$(cat .personal-infra-compose)" = "$compose_hash" ] &&
     curl -fsS --max-time 8 "$health_url" -o /dev/null; then
     echo "Requested image is already deployed"
@@ -44,12 +55,15 @@ if [ "$project" = csharplang-ldm-feed ] && [ ! -f runtime.personal-infra.env ]; 
     unset token
 fi
 
-previous_image=$(podman inspect --format '{{.Image}}' "$container")
-rollback="localhost/personal-infra/$project:rollback"
-podman tag "$previous_image" "$rollback"
+rollback=
+if previous_image=$(podman container inspect --format '{{.Image}}' "$container" 2>/dev/null); then
+    rollback="localhost/personal-infra/$project:rollback"
+    podman tag "$previous_image" "$rollback"
+fi
 
 deploy() {
-    DEPLOY_IMAGE="$1" podman compose -p "$project" -f compose.personal-infra.yml up --force-recreate -d || return
+    DEPLOY_IMAGE="$1" METRONOME_IMAGE="$1" \
+        podman compose -p "$project" -f "$compose_file" up --force-recreate -d || return
     if [ "$project" = csharplang-ldm-feed ]; then
         # Podman Compose 1.0.6 cannot assign an IP to just one of two networks.
         podman network connect --ip 10.89.81.103 personal-infra-apps "$container" || return
@@ -58,12 +72,18 @@ deploy() {
 }
 
 if deploy "$want"; then
-    printf '%s\n' "$want" > .personal-infra-image.next
-    mv .personal-infra-image.next .personal-infra-image
+    printf '%s%s\n' "$image_prefix" "$want" > "$image_state.next"
+    mv "$image_state.next" "$image_state"
     printf '%s\n' "$compose_hash" > .personal-infra-compose.next
     mv .personal-infra-compose.next .personal-infra-compose
 else
-    echo "Deployment failed; restoring the previous local image" >&2
-    deploy "$rollback"
+    if [ -n "$rollback" ]; then
+        echo "Deployment failed; restoring the previous local image" >&2
+        deploy "$rollback"
+    else
+        echo "Initial deployment failed; removing the new containers" >&2
+        DEPLOY_IMAGE="$want" METRONOME_IMAGE="$want" \
+            podman compose -p "$project" -f "$compose_file" down
+    fi
     exit 1
 fi

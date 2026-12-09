@@ -1,4 +1,4 @@
-name: Deploy portfolio or feed
+name: Deploy app
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
         description: Application to deploy
         required: true
         type: choice
-        options: [portfolio-blog, csharplang-ldm-feed]
+        options: [metronome, portfolio-blog, csharplang-ldm-feed]
       digest:
         description: "Published image digest, or latest"
         required: true
@@ -34,6 +34,7 @@ jobs:
       - name: Resolve image digest
         run: |
           case "$APP" in
+            metronome) repository=alasdair-cooper/metronome ;;
             portfolio-blog) repository=alasdair-cooper/portfolio-blog ;;
             csharplang-ldm-feed) repository=alasdair-cooper/csharplang-ldm-feed-api ;;
             *) exit 1 ;;
@@ -53,8 +54,14 @@ jobs:
           install -m 700 -d ~/.ssh
           printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" >> ~/.ssh/known_hosts
           deploy_dir="alasdair-cooper/$APP"
+          compose_file=compose.personal-infra.yml
+          if [[ "$APP" == metronome ]]; then
+            deploy_dir=alasdair-cooper/personal-infra/metronome
+            compose_file=docker-compose.yml
+          fi
+          ssh -o StrictHostKeyChecking=yes "$VPS_SSH_DESTINATION" "mkdir -p ~/$deploy_dir"
           rsync -e 'ssh -o StrictHostKeyChecking=yes' "apps/$APP.yml" \
-            "$VPS_SSH_DESTINATION:$deploy_dir/compose.personal-infra.yml"
+            "$VPS_SSH_DESTINATION:$deploy_dir/$compose_file"
           rsync -e 'ssh -o StrictHostKeyChecking=yes' apps/deploy.sh \
             "$VPS_SSH_DESTINATION:$deploy_dir/deploy.personal-infra.sh"
           printf '%s\n' "$GHCR_TOKEN" |
