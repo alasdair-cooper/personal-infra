@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+
+export METRONOME_IMAGE="$1"
+podman pull "$METRONOME_IMAGE"
+if podman compose up --force-recreate -d &&
+    curl --fail --silent --show-error --retry 5 --retry-connrefused http://127.0.0.1:10003/ -o /dev/null; then
+    printf 'METRONOME_IMAGE=%s\n' "$METRONOME_IMAGE" > .env.next
+    mv .env.next .env
+else
+    echo "Metronome did not become healthy" >&2
+    if [ -f .env ]; then
+        unset METRONOME_IMAGE
+        podman compose up --force-recreate -d
+    else
+        podman compose down
+    fi
+    exit 1
+fi
