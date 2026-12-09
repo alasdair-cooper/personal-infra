@@ -1,8 +1,6 @@
 services:
   metronome:
     image: "${METRONOME_IMAGE}"
-    ports:
-      - "10003:80"
     restart: always
     networks:
       applications:

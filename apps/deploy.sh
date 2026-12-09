@@ -9,12 +9,12 @@ case "$project" in
     portfolio-blog)
         image=ghcr.io/alasdair-cooper/portfolio-blog
         container=portfolio-blog_portfolio-blog_1
-        health_url=http://127.0.0.1:10002/
+        health_url=http://127.0.0.1/
         ;;
     csharplang-ldm-feed)
         image=ghcr.io/alasdair-cooper/csharplang-ldm-feed-api
         container=csharplang-ldm-feed_api_1
-        health_url=http://127.0.0.1:10001/feed
+        health_url=http://127.0.0.1/csharplang-ldm-feed/feed
         ;;
     *) exit 1 ;;
 esac
@@ -23,7 +23,7 @@ want="$image@$digest"
 compose_hash=$(sha256sum compose.personal-infra.yml | cut -d ' ' -f 1)
 if [ -f .personal-infra-image ] && [ "$(cat .personal-infra-image)" = "$want" ] &&
     [ -f .personal-infra-compose ] && [ "$(cat .personal-infra-compose)" = "$compose_hash" ] &&
-    curl -fsS "$health_url" -o /dev/null; then
+    curl -fsS --max-time 8 "$health_url" -o /dev/null; then
     echo "Requested image is already deployed"
     exit 0
 fi
@@ -54,7 +54,7 @@ deploy() {
         # Podman Compose 1.0.6 cannot assign an IP to just one of two networks.
         podman network connect --ip 10.89.81.103 personal-infra-apps "$container" || return
     fi
-    curl -fsS --retry 5 --retry-connrefused --retry-all-errors "$health_url" -o /dev/null
+    curl -fsS --max-time 8 --retry 5 --retry-connrefused --retry-all-errors "$health_url" -o /dev/null
 }
 
 if deploy "$want"; then
