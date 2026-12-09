@@ -1,0 +1,18 @@
+services:
+  receiver:
+    image: docker.io/library/python:3.13-alpine
+    command: ["python", "-B", "/app/receiver.py"]
+    user: "65534:65534"
+    env_file: runtime.env
+    volumes:
+      - ./receiver.py:/app/receiver.py:ro
+    restart: always
+    networks:
+      default:
+      deployment-webhook:
+        aliases: [deployment-webhook]
+
+networks:
+  deployment-webhook:
+    external: true
+    name: personal-infra-webhook
