@@ -50,7 +50,7 @@ jobs:
           printf '%s\n' "$VPS_SSH_KNOWN_HOSTS" >> ~/.ssh/known_hosts
           dir=alasdair-cooper/personal-infra/webhook
           ssh -o StrictHostKeyChecking=yes "$VPS_SSH_DESTINATION" "mkdir -p ~/$dir"
-          rsync -e 'ssh -o StrictHostKeyChecking=yes' webhook/.containerignore webhook/Dockerfile webhook/docker-compose.yml webhook/receiver.py apps/catalog.json \
+          rsync -e 'ssh -o StrictHostKeyChecking=yes' webhook/.containerignore webhook/Dockerfile webhook/docker-compose.yml webhook/receiver.cs apps/catalog.json \
             "$VPS_SSH_DESTINATION:$dir/"
           key=$(printf '%s' "$PUBLICATION_APP_PRIVATE_KEY" | base64 -w0)
           signing_keys=$(printf '%s' "$webhook_keys" | base64 -w0)

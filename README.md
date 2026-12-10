@@ -67,3 +67,13 @@ to mint short-lived installation tokens automatically.
 The three existing repository hooks keep their existing signing secrets.
 Run **Deploy publication webhook** after changing credentials; catalog
 changes update the receiver automatically.
+
+The receiver is a single-file ASP.NET Core API (`webhook/receiver.cs`).
+`webhook/Dockerfile` publishes it with .NET 10 Native AOT; the runtime image
+contains the native executable and does not require Python or a .NET runtime.
+To validate the Linux image locally, start Podman and run from the repository
+root:
+
+```sh
+podman build -f webhook/Dockerfile webhook
+```

@@ -1,11 +1,9 @@
 services:
   receiver:
     build: .
-    command: ["python", "-B", "/app/receiver.py"]
     user: "65534:65534"
     env_file: runtime.env
     volumes:
-      - ./receiver.py:/app/receiver.py:ro
       - ./catalog.json:/app/catalog.json:ro
     restart: always
     networks:
