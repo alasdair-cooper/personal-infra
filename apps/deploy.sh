@@ -9,8 +9,16 @@ test "$project" = "$1"
 
 want="$image@$digest"
 compose_hash=$(sha256sum "$compose_file" | cut -d ' ' -f 1)
+
+uses_image() (
+    expected=$(podman image inspect --format '{{.Id}}' "$1") || exit 1
+    actual=$(podman container inspect --format '{{.Image}}' "$container") || exit 1
+    [ -n "$expected" ] && [ "${expected#sha256:}" = "${actual#sha256:}" ]
+)
+
 if [ -f "$image_state" ] && grep -Fqx "$image_prefix$want" "$image_state" &&
     [ -f .personal-infra-compose ] && [ "$(cat .personal-infra-compose)" = "$compose_hash" ] &&
+    uses_image "$want" &&
     curl -fsS --max-time 8 "$health_url" -o /dev/null; then
     echo "Requested image is already deployed"
     exit 0
@@ -41,7 +49,8 @@ fi
 compose() (
     export "$image_variable=$1"
     shift
-    podman compose -p "$project" -f "$compose_file" "$@"
+    # Podman Compose 1.0.6 lets .env override the exported image.
+    podman compose --env-file /dev/null -p "$project" -f "$compose_file" "$@"
 )
 
 deploy() {
@@ -49,6 +58,10 @@ deploy() {
     if [ -n "$network_address" ]; then
         # Podman Compose 1.0.6 cannot assign an IP to just one of two networks.
         podman network connect --ip "$network_address" personal-infra-apps "$container" || return
+    fi
+    if ! uses_image "$1"; then
+        echo "Container $container does not use requested image $1" >&2
+        return 1
     fi
     curl -fsS --max-time 8 --retry 5 --retry-connrefused --retry-all-errors "$health_url" -o /dev/null
 }
